@@ -36,8 +36,11 @@ def gaussian_ND(x,mu,M):
     return np.exp(-0.5 * quad) / norm
 
 def gaussian_ND_multimode(x, mu1, mu2, M):
-    d = x.shape[1]
-    x = np.atleast_2d(x)
+    if len(x.shape) == 1:
+            d= len(x)
+    else:
+        d = x.shape[1]
+    x= np.atleast_2d(x)
     #print("det", np.linalg.det(M),x-mu,x,mu)
     #print("inv", np.linalg.inv(M))
     diff1 = x-mu1
@@ -145,7 +148,7 @@ def chain(x_0,N,dt,L,mass_matrix):
 rng = np.random.default_rng()
 
 #hamiltonian
-def dchain(x_0,N,dt,L,mass_matrix,method = "gaussian"):
+def dchain(x_0,N,dt,L,mass_matrix,method = "gaussian", means=None, Sigma=None):
     if method == "gaussian":
         print("Gaussian sampling")
         logp = lambda x: np.log(gaussian_ND(x,means,Sigma))
@@ -154,8 +157,9 @@ def dchain(x_0,N,dt,L,mass_matrix,method = "gaussian"):
         logp = log_neal_funnel
         is_log = True
     elif method == "gaussian multimodal":
+            means = np.asarray(means)
             print("multimodal gaussian sampling")
-            logp = lambda x: np.log(gaussian_ND_multimode(x, mu1=means[0, :], mu2=means[1, :], M=Sigma))
+            logp = lambda x: np.log(gaussian_ND_multimode(x, mu1=means[0], mu2=means[1], M=Sigma))
     else:
         print("invalid method")
         return "err"
@@ -175,7 +179,7 @@ def dchain(x_0,N,dt,L,mass_matrix,method = "gaussian"):
     return X
 
 #NAIVE NO U TURN SAMPLER
-def BuildTree(theta,r,u,v,j,epsilon,L,mass_matrix):
+def BuildTree(theta, r, logu, v, j, epsilon, L, mass_matrix):
     """
     parameters:
     theta: current state
@@ -191,19 +195,19 @@ def BuildTree(theta,r,u,v,j,epsilon,L,mass_matrix):
         theta_,r_ = leapfrog_d(theta,r, v * epsilon,1,mass_matrix,L)
         theta_,r_ = theta_[0],r_[0]
         C_ = []
-        if np.exp(L(theta_)-0.5*r_.T @r_) >= u:
+        if L(theta_) - 0.5*r_.T @r_ >= logu:
             C_ = [[theta_,r_]]
         s_ = 0
         DELTAMAX = 1000
-        if u < np.exp(DELTAMAX+L(theta_)-0.5*r_.T @r_):
+        if logu < DELTAMAX + L(theta_) - 0.5*r_.T @r_:
             s_ = 1
         return theta_,r_,theta_,r_,C_,s_
     else:
-        thetaminus,rminus,thetaplus,rplus,C_,s_ = BuildTree(theta,r,u,v,j-1,epsilon,L,mass_matrix)
+        thetaminus,rminus,thetaplus,rplus,C_,s_ = BuildTree(theta,r,logu,v,j-1,epsilon,L,mass_matrix)
         if v == -1:
-            thetaminus,rminus,_,_,C__,s__ = BuildTree(thetaminus,rminus,u,v,j-1,epsilon,L,mass_matrix)
+            thetaminus,rminus,_,_,C__,s__ = BuildTree(thetaminus,rminus,logu,v,j-1,epsilon,L,mass_matrix)
         else:
-            _,_,thetaplus,rplus,C__,s__ = BuildTree(thetaplus,rplus,u,v,j-1,epsilon,L,mass_matrix)
+            _,_,thetaplus,rplus,C__,s__ = BuildTree(thetaplus,rplus,logu,v,j-1,epsilon,L,mass_matrix)
          
         dtheta = thetaplus-thetaminus
         s_ = s_ * s__ * (dtheta @ rminus >= 0) * (dtheta @ rplus >= 0)
@@ -227,7 +231,7 @@ def NAIVE_NUTS(theta_0,epsilon,L,M,mass_matrix):
     for c in range(len(theta_0)):
         for m in range(1,M):
             r0 = np.random.default_rng().multivariate_normal(np.zeros_like(theta_0[0]), np.eye(len(theta_0[0])))
-            u = np.random.default_rng().uniform(0,np.exp(L(theta[c,m-1,:])-0.5*np.dot(r0,r0)))
+            logu = L(theta[c,m-1,:]) - 0.5*np.dot(r0,r0) - np.random.exponential(1.0)
             thetaminus = theta[c,m-1,:]
             thetaplus = theta[c,m-1,:]
             rminus = r0
@@ -238,9 +242,9 @@ def NAIVE_NUTS(theta_0,epsilon,L,M,mass_matrix):
             while s==1:
                 vj = np.random.default_rng().choice([-1,1])
                 if vj==-1:
-                    thetaminus,rminus,_,_,C_,s_ = BuildTree(thetaminus,rminus,u,vj,j,epsilon,L,mass_matrix)
+                    thetaminus,rminus,_,_,C_,s_ = BuildTree(thetaminus,rminus,logu,vj,j,epsilon,L,mass_matrix)
                 else:
-                    _,_,thetaplus,rplus,C_,s_ = BuildTree(thetaplus,rplus,u,vj,j,epsilon,L,mass_matrix)
+                    _,_,thetaplus,rplus,C_,s_ = BuildTree(thetaplus,rplus,logu,vj,j,epsilon,L,mass_matrix)
                 if s_ ==1:
                     C.extend(C_)
                 dtheta = thetaplus-thetaminus
