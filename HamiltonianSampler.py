@@ -176,6 +176,17 @@ def dchain(x_0,N,dt,L,mass_matrix,method = "gaussian"):
 
 #NAIVE NO U TURN SAMPLER
 def BuildTree(theta,r,u,v,j,epsilon,L,mass_matrix):
+    """
+    parameters:
+    theta: current state
+    r: current momentum
+    u: slice variable (used for divergence check?)
+    v: sign of direction of next step
+    j: depth
+    epsilon: leapfrog stepsize
+    L: log posterior
+    mass_matric: mass matrix
+    """
     if j == 0:
         theta_,r_ = leapfrog_d(theta,r, v * epsilon,1,mass_matrix,L)
         theta_,r_ = theta_[0],r_[0]
@@ -200,6 +211,17 @@ def BuildTree(theta,r,u,v,j,epsilon,L,mass_matrix):
         return thetaminus,rminus,thetaplus,rplus,C_,s_
 
 def NAIVE_NUTS(theta_0,epsilon,L,M,mass_matrix):
+    """
+    parameters: 
+    theta_0: initial state
+    epsilon: leapfrog step size
+    L: log posterior
+    M: length of chains
+    mass_matrix: mass matrix
+
+    returns:
+    theta: array of shape (n_chains, M, dim) holding all samples
+    """
     theta = np.zeros((len(theta_0),M,len(theta_0[0])))
     theta[:,0,:] = theta_0[:,:]
     for c in range(len(theta_0)):
