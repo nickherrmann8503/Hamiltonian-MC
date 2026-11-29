@@ -43,17 +43,7 @@ def rank_normalized_val(m,n,dim,chains):
     r = rankdata(flat, method="average", axis=0).reshape(n,m,dim)
     return norm.ppf((r - 3/8) / (s + 1/4))
 
-def Gelman_Rubin_single(chains):
-
-    #account for 1D case
-    if chains.ndim == 2:
-        chains = chains[:, :, None]
-
-    l, m, dim = chains.shape
-    n = l // 2
-
-    #discard burn in
-    chains = chains[-n:, :]
+def Gelman_Rubin_single(chains, m,n,dim):
 
     #rank-normalized values
     chains=rank_normalized_val(m,n,dim,chains)
@@ -73,32 +63,48 @@ def Gelman_Rubin(chains):
     Rhat_all=[]
     l, m, dim = chains.shape
 
-    for i in range(2,l):
+    #account for 1D case
+    if chains.ndim == 2:
+        chains = chains[:, :, None]
+    
+    l, m, dim = chains.shape
+    n = l // 2
+    
+    #discard burn in
+    chains = chains[-n:, :]
+
+    for i in range(2,n):
         chain = chains[:i, :].copy()
-        Rhat_all.append(Gelman_Rubin_single(chain))
+        Rhat_all.append(Gelman_Rubin_single(chain,m,n,dim))
 
     Rhat_all = np.array(Rhat_all)
     
     return Rhat_all
 
 def split_Gelman_Rubin(chains):
-    l, m, dim = chains.shape
-    x=m//2
 
-    chain_1=chains[:,:x].copy()
-    chain_2=chains[:,-x:].copy()
+    #account for 1D case
+    if chains.ndim == 2:
+        chains = chains[:, :, None]
+       
+    l, m, dim = chains.shape
+    n = l // 2
+        
+    #discard burn in
+    chains = chains[-n:, :]
 
     Rhat=[]
-    Rhat.append(Gelman_Rubin(chain_1))
-    Rhat.append(Gelman_Rubin(chain_2))
+    for i in range(4,n+1):
+        prefix = chains[:i]
+        x = i // 2
+        split_chains = np.concatenate([prefix[:x], prefix[-x:]], axis=1)
+        Rhat.append(Gelman_Rubin_single(split_chains,2*m,x,dim))
 
     return np.array(Rhat)
 
 #multivariate Effective sample size (mESS)
-
 #Σ is the asymptotic covariance matrix in the Markov chain CLT 
 #(different from Λ since samples are correlated.
-
 #different source: SIGMA is an estimate of the Monte 
 #Carlo covariance matrix for the Markov chain (here obtained by batch estimation).
 
