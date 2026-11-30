@@ -218,7 +218,7 @@ def mESS_t(chains):
     
     return mess_all
 
-L = 100 #leapfrog steps
+L = 1000 #leapfrog steps
 dt = 0.5 #step size
 M = np.array([[10000.0,0],
               [0,10000.0]])
@@ -228,8 +228,9 @@ p_start = np.random.normal(0,1)
 p_start = np.random.default_rng().multivariate_normal([0,0], M, size=1)
 
 #now computes alll chains at once
-X0s = [[random()*100,random()*100] for i in range(1000)]
+X0s = [[random()*100,random()*100] for i in range(10)]
 Xns = np.array(dchain(np.array(X0s),100,dt,L,M))
+plt.plot(Xns[:,0,0],Xns[:,0,1],color="red")
 
 #print('chains shape: ', Xns.shape)
 
