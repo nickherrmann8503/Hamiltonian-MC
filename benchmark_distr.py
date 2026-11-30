@@ -14,7 +14,7 @@ def log_gaussian_1d(x,mu,M):
 
 def log_gaussian(x,mu,M):
     d = x.size
-    return -0.5*(x-mu).T @ np.linalg.inv(M) @ (x-mu) - 0.5 * np.log((2*np.pi)**d * np.linalg.det(M))
+    return -0.5*(x-mu).T @ np.linalg.inv(M) @ (x-mu) - 0.5 * np.log((2*np.pi)**(d/2) * np.linalg.det(M))**(1/2)
 
 def grad_log_gaussian(x,mu,M):
     return - np.linalg.inv(M) @ (x-mu)
