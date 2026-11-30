@@ -148,7 +148,7 @@ def chain(x_0,N,dt,L,mass_matrix):
 rng = np.random.default_rng()
 
 #hamiltonian
-def dchain(x_0,N,dt,L,mass_matrix,method = "gaussian", means, Sigma):
+def dchain(x_0,N,dt,L,mass_matrix, means, Sigma, method = "gaussian"):
     if method == "gaussian":
         print("Gaussian sampling")
         logp = lambda x: np.log(gaussian_ND(x,means,Sigma))
@@ -197,22 +197,25 @@ def BuildTree(theta, r, logu, v, j, epsilon, L, mass_matrix):
         C_ = []
         if L(theta_) - 0.5*r_.T @r_ >= logu:
             C_ = [[theta_,r_]]
-        s_ = 0
         DELTAMAX = 1000
+        divergent = not(L(theta_) - 0.5*r_.T @r_ + DELTAMAX> logu)
+        s_ = 0 if divergent else 1
         if logu < DELTAMAX + L(theta_) - 0.5*r_.T @r_:
             s_ = 1
-        return theta_,r_,theta_,r_,C_,s_
+            divergent = False
+
+        return theta_,r_,theta_,r_,C_,s_, divergent
     else:
-        thetaminus,rminus,thetaplus,rplus,C_,s_ = BuildTree(theta,r,logu,v,j-1,epsilon,L,mass_matrix)
+        thetaminus,rminus,thetaplus,rplus,C_,s_, div1 = BuildTree(theta,r,logu,v,j-1,epsilon,L,mass_matrix)
         if v == -1:
-            thetaminus,rminus,_,_,C__,s__ = BuildTree(thetaminus,rminus,logu,v,j-1,epsilon,L,mass_matrix)
+            thetaminus,rminus,_,_,C__,s__, div2 = BuildTree(thetaminus,rminus,logu,v,j-1,epsilon,L,mass_matrix)
         else:
-            _,_,thetaplus,rplus,C__,s__ = BuildTree(thetaplus,rplus,logu,v,j-1,epsilon,L,mass_matrix)
+            _,_,thetaplus,rplus,C__,s__, div2 = BuildTree(thetaplus,rplus,logu,v,j-1,epsilon,L,mass_matrix)
          
         dtheta = thetaplus-thetaminus
         s_ = s_ * s__ * (dtheta @ rminus >= 0) * (dtheta @ rplus >= 0)
         C_.extend(C__)
-        return thetaminus,rminus,thetaplus,rplus,C_,s_
+        return thetaminus,rminus,thetaplus,rplus,C_,s_, (div1 or div2)
 
 def NAIVE_NUTS(theta_0,epsilon,L,M,mass_matrix):
     """
@@ -226,6 +229,8 @@ def NAIVE_NUTS(theta_0,epsilon,L,M,mass_matrix):
     returns:
     theta: array of shape (n_chains, M, dim) holding all samples
     """
+    H = np.zeros((len(theta_0), M))
+    divergence = np.zeros_like(H)
     theta = np.zeros((len(theta_0),M,len(theta_0[0])))
     theta[:,0,:] = theta_0[:,:]
     for c in range(len(theta_0)):
@@ -239,19 +244,23 @@ def NAIVE_NUTS(theta_0,epsilon,L,M,mass_matrix):
             j=0
             C = [[theta[c,m-1,:],r0]]
             s=1
+            divergent = False
             while s==1:
                 vj = np.random.default_rng().choice([-1,1])
                 if vj==-1:
-                    thetaminus,rminus,_,_,C_,s_ = BuildTree(thetaminus,rminus,logu,vj,j,epsilon,L,mass_matrix)
+                    thetaminus,rminus,_,_,C_,s_, div_flag = BuildTree(thetaminus,rminus,logu,vj,j,epsilon,L,mass_matrix)
                 else:
-                    _,_,thetaplus,rplus,C_,s_ = BuildTree(thetaplus,rplus,logu,vj,j,epsilon,L,mass_matrix)
+                    _,_,thetaplus,rplus,C_,s_, div_flag = BuildTree(thetaplus,rplus,logu,vj,j,epsilon,L,mass_matrix)
+                divergent = divergent or div_flag
                 if s_ ==1:
                     C.extend(C_)
                 dtheta = thetaplus-thetaminus
                 s = s_ * (dtheta @ rminus >= 0) * (dtheta @ rplus >= 0)
                 j += 1
-            theta[c,m,:],r = np.random.default_rng().choice(C)
-    return theta
+            theta[c,m,:], r = np.random.default_rng().choice(C)
+            H[c, m] = -(L(theta[c,m,:]) - 0.5*np.dot(r,r))
+            divergence[c, m] = divergent    
+    return theta, H[:, 1:], divergence[:, 1:]
 
 d = 2
 #GAUSSIAN
