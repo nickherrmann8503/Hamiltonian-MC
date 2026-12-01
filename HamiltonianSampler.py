@@ -148,11 +148,7 @@ def chain(x_0,N,dt,L,mass_matrix):
 rng = np.random.default_rng()
 
 #hamiltonian
-<<<<<<< HEAD
 def dchain(x_0,N,dt,L,mass_matrix, means, Sigma, method = "gaussian"):
-=======
-def dchain(x_0,N,dt,L,mass_matrix, Sigma ,means, method = "gaussian"):
->>>>>>> 15abdee51debb16da5fe4618a1d4a216456a6c03
     if method == "gaussian":
         print("Gaussian sampling")
         logp = lambda x: np.log(gaussian_ND(x,means,Sigma))

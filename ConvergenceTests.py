@@ -218,6 +218,11 @@ def mESS_t(chains):
     
     return mess_all
 
+""""""
+means = np.array([20, 30])
+Sigma = np.array([[9, 0], 
+                 [0, 9]])
+
 L = 1000 #leapfrog steps
 dt = 0.5 #step size
 M = np.array([[10000.0,0],
@@ -229,7 +234,7 @@ p_start = np.random.default_rng().multivariate_normal([0,0], M, size=1)
 
 #now computes alll chains at once
 X0s = [[random()*100,random()*100] for i in range(10)]
-Xns = np.array(dchain(np.array(X0s),100,dt,L,M))
+Xns = np.array(dchain(np.array(X0s),100,dt,L,M, means=means, Sigma=Sigma))
 plt.plot(Xns[:,0,0],Xns[:,0,1],color="red")
 
 #print('chains shape: ', Xns.shape)
@@ -239,7 +244,7 @@ R_hat=split_Gelman_Rubin(Xns)
 print('Gelman-Rubin: ', R_hat)
 #mess=(mESS(Xns))
 #print('multivariate effective sample size: ', mess)
-
+""""""
 #plot mESS
 def plot_mESS(mess, l, m, log=False):
     lengths = np.arange(2, l)
