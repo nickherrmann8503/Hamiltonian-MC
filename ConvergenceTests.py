@@ -1,8 +1,18 @@
 import numpy as np
 from HamiltonianSampler import dchain, chain
-from random import random
+from random import random, randint
 import matplotlib.pyplot as plt
 from scipy.stats import rankdata, norm
+from scipy.stats import multivariate_normal
+import arviz as az
+
+mean = 80
+sigma = 13
+means = [randint(20,100),randint(20,100)]
+means = [60,30]
+
+d= 2
+Sigma = sigma**2 * np.eye(d)
 
 #first implement for 1D
 ### Gelman-Rubin: aim for Rhat<1.1 or (for rank-normalized split Rhat) Rhat<1.01
@@ -218,33 +228,86 @@ def mESS_t(chains):
     
     return mess_all
 
-""""""
-means = np.array([20, 30])
-Sigma = np.array([[9, 0], 
-                 [0, 9]])
+def compare_with_arviz(chains):
+    if chains.ndim == 2:
+        chains = chains[:, :, None]
+    l, m, dim = chains.shape
+    n = l // 2
 
-L = 1000 #leapfrog steps
-dt = 0.5 #step size
-M = np.array([[10000.0,0],
-              [0,10000.0]])
+    kept = np.transpose(chains[-n:], (1, 0, 2))
+
+    # per-parameter ESS for the posterior mean
+    ess_mean = np.atleast_1d(az.ess({"theta": kept}, method="mean")["theta"].values)
+    ess_bulk = np.atleast_1d(az.ess({"theta": kept}, method="bulk")["theta"].values)
+
+    s = n * m
+    print(f"total draws N = {s}")
+    print("per-parameter ESS (mean):", np.round(ess_mean, 1))
+    print("per-parameter ESS (bulk):", np.round(ess_bulk, 1))
+    print(f"min / geo-mean / max ESS(mean): "
+          f"{ess_mean.min():.1f} / {np.exp(np.log(ess_mean).mean()):.1f} / {ess_mean.max():.1f}")
+    print(f"min efficiency ESS/N: {ess_mean.min() / s:.4g}")
+
+    mess = mESS_t(chains) 
+    print("my mESS for t in [0.1..0.5]:", np.round(mess, 1))
+    print("my mESS/N:", np.round(mess / s, 4))
+    return ess_mean, mess
+
+L = 170 #leapfrog steps
+dt = 1.25 #step size
+M = np.array([[400.0,0],
+              [0,400.0]])
 print("the inverse mass matrix is:",np.linalg.inv(M))
 
 p_start = np.random.normal(0,1)
 p_start = np.random.default_rng().multivariate_normal([0,0], M, size=1)
 
 #now computes alll chains at once
-X0s = [[random()*100,random()*100] for i in range(10)]
-Xns = np.array(dchain(np.array(X0s),100,dt,L,M, means=means, Sigma=Sigma))
-plt.plot(Xns[:,0,0],Xns[:,0,1],color="red")
+X0s = [[random()*100,random()*100] for i in range(100)]
+Xns = np.array(dchain(np.array(X0s),1000,dt,L,M, Sigma, means, method = "gaussian"))
+#plt.plot(Xns[:,0,0],Xns[:,0,1],color="red")
+
+l, m, dim = Xns.shape
+
+#Grid
+x = np.linspace(0, 100, 200)
+y = np.linspace(0, 100, 200)
+X, Y = np.meshgrid(x, y)
+Z = multivariate_normal(means, Sigma).pdf(np.dstack((X, Y)))
+
+fig, ax = plt.subplots(figsize=(7, 6))
+cf = ax.contourf(X, Y, Z, levels=10, cmap="viridis")
+plt.colorbar(cf, ax=ax)
+
+for i in range(m):
+    ax.plot(Xns[:, i, 0], Xns[:, i, 1], lw=0.6, alpha=0.4, color="red")
+ax.scatter(Xns[0, :, 0], Xns[0, :, 1], s=8, color="white", label="starts")
+ax.scatter(Xns[-1, :, 0], Xns[-1, :, 1], s=8, color="black", label="ends")
+ax.set_xlabel("x1"); ax.set_ylabel("x2"); ax.legend()
+plt.show()
+
+#trace plots
+fig, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
+for d in range(2):
+    axes[d].plot(Xns[:, :, d], lw=0.5, alpha=0.4)          
+    axes[d].axhline(means[d], color="k", ls="--", lw=1.5, label="true mean")
+    axes[d].set_ylabel(f"x{d+1}")
+axes[0].legend()
+axes[1].set_xlabel("iteration")
+fig.suptitle('Trace plots (2D)')
+plt.tight_layout()
+plt.show()
 
 #print('chains shape: ', Xns.shape)
 
 R_hat=split_Gelman_Rubin(Xns)
 
+arviz_mean, my_mess= compare_with_arviz(Xns)
+
 print('Gelman-Rubin: ', R_hat)
-#mess=(mESS(Xns))
+mess=(mESS(Xns))
 #print('multivariate effective sample size: ', mess)
-""""""
+
 #plot mESS
 def plot_mESS(mess, l, m, log=False):
     lengths = np.arange(2, l)
@@ -258,6 +321,7 @@ def plot_mESS(mess, l, m, log=False):
         ax.set_yscale("log")
     ax.set_xlabel("chain length")
     ax.set_ylabel("mESS")
+    ax.set_title('multivariate Effective Sample Size')
     ax.grid(alpha=0.3)
     ax.legend()
     fig.tight_layout()
@@ -278,14 +342,15 @@ def plot_eff(mess, l, m, log=False):
     ax.set_xlabel("chain length")
     ax.set_ylabel("mESS/n")
     ax.grid(alpha=0.3)
+    ax.set_title('Efficiency')
     ax.legend()
     fig.tight_layout()
     return fig, ax
 
-#l, m, dim = Xns.shape
-#fig, ax = plot_mESS(mess,l,m)
-#fig, ax = plot_eff(mess,l,m)
-#plt.show()
+l, m, dim = Xns.shape
+fig, ax = plot_mESS(mess,l,m)
+fig, ax = plot_eff(mess,l,m)
+plt.show()
 
 # issue: sawtooth structure in efficiency plot -> plot efficiency for different t's/batch sizes separately
 # result: probably some bias in logdet estimate of sigma, because estimates rise for larger t
