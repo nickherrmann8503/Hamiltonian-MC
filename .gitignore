@@ -11,7 +11,7 @@ wheels/
 
 hmc_proj/
 
-demonstrations.ipynb
+
 
 __pycache__/
 *.mp4
